@@ -1,35 +1,18 @@
 # qakih
 
-qakih: point it at your TOML files, get a list of unicode stats findings, nothing more.
+Use qakih when you want hidden files on file paths to fail loudly in CI instead of quietly in production.
 
-qakih - unicode stats for TOML files, in Python
-
+Hidden files checks for file paths (python, single file, no dependencies)
 
 ## Documentation
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about unicode stats
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/gomyx/qakih/releases) and [wiki](https://github.com/gomyx/qakih/wiki)
+- [Usage](./USAGE.md)
+- [Design](./DESIGN.md)
 
-## Motivation
-
-Background. Inline tables cannot span multiple lines in TOML 1.0. On top of that, dotted keys and table headers can define the same table in conflicting ways.
-
-## Getting it
+## Quick start
 
 ```sh
-pip install git+https://github.com/gomyx/qakih
-```
-
-Single file, standard library only. Works on Python 3.10 or newer.
-
-## Running it
-
-```sh
-python -m qakih sample.toml
+python -m qakih sample.path
 ```
 
 From code:
@@ -37,77 +20,78 @@ From code:
 ```python
 from main import run
 
-code = run(["--format ndjson", "sample.toml"])
+code = run(["--apply", "sample.path"])
 raise SystemExit(code)
 ```
 
-Exit codes: 0 clean, 1 findings, 2 unreadable input.
+Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
 
-## Flags
+## The problem
+
+What goes wrong in practice: Unicode file names may be stored in NFC or NFD depending on the OS; and separately, reserved names like CON and NUL cannot be files on Windows.
+
+## Setup
+
+```sh
+pip install git+https://github.com/gomyx/qakih
+```
+
+Zero dependencies; requires Python 3.10 or newer.
+
+## Checks
+
+- Windows accepts both slashes but some APIs only one.
+- Path length limits differ between systems and APIs.
+- Symlinks can make two different paths point to one file.
+- Case-insensitive file systems make Readme.md and README.md collide.
+
+## Command-line options
 
 | Option | Effect |
 |---|---|
-| `--write` | save a repaired copy as <input>.fixed |
-| `--limit N` | inspect at most N tables |
-| `--silent` | suppress output; rely on the exit code |
-| `-` | read from stdin |
+| `--no-output` | only the exit status matters |
+| `--json` | emit a JSON array of findings |
+| `--from-stdin` | take input on standard input |
+| `--stop` | halt after the first failing check |
 
-## What it catches
+## Not supported
 
-- Integers are 64-bit, so larger values must be strings.
-- Arrays of tables ([[x]]) and plain arrays look similar but behave differently.
-- A table cannot be defined twice, even with the same keys.
-- Local date-times carry no offset and are easy to misread as UTC.
+Pathological inputs may be slow; correctness wins.
 
-## Questions
+## Common questions
 
-**Does it work in pipelines?**
-That is the main use. Check the exit code, or parse the ndjson.
+**CI friendly?**
+Yes; exit status plus optional JSON.
 
-**Why one file?**
-So it can be vendored into a repo and reviewed in a few minutes.
-
-**How big can inputs be?**
-Inputs are processed table by table, so size is bounded by disk, not memory.
-
-**Is the ordering deterministic?**
-Findings are ordered by position, then by rule name.
+**Does it touch the original file paths?**
+Never. Fixes, if requested, go to a new file.
 
 
-## Known gaps
+## Reporting issues
 
-Malformed tables are flagged, not repaired.
+Open an issue with the smallest path that shows the problem.
 
-## Helping out
+## Reference
 
-Bug reports with a tiny reproducing table get fixed first.
+Unicode file names may be stored in NFC or NFD depending on the OS. Reserved names like CON and NUL cannot be files on Windows. Windows accepts both slashes but some APIs only one. Path length limits differ between systems and APIs. Symlinks can make two different paths point to one file. Case-insensitive file systems make Readme.md and README.md collide.
 
-## Notes on TOML files
-
-Inline tables cannot span multiple lines in TOML 1.0. Dotted keys and table headers can define the same table in conflicting ways. Integers are 64-bit, so larger values must be strings. Arrays of tables ([[x]]) and plain arrays look similar but behave differently. A table cannot be defined twice, even with the same keys. Local date-times carry no offset and are easy to misread as UTC.
-
-## Sample output
+## Example run
 
 ```
-qakih [repair] table #1: inline tables cannot span multiple lines in TOML 1.0
-qakih [pass] table #2: dotted keys and table headers can define the same table in c
-qakih [pass] table #3: integers are 64-bit, so larger values must be strings
-qakih [note] table #4: arrays of tables ([[x]]) and plain arrays look similar but b
-qakih [repair] table #5: a table cannot be defined twice, even with the same keys
-qakih [repair] table #6: local date-times carry no offset and are easy to misread as 
-qakih [pass] table #7: inline tables cannot span multiple lines in TOML 1.0
-qakih [pass] table #8: dotted keys and table headers can define the same table in c
-qakih [repair] table #9: integers are 64-bit, so larger values must be strings
+[FIXABLE] qakih path=1 Unicode file names may be stored in NFC or NFD depending on 
+[OK] qakih path=2 reserved names like CON and NUL cannot be files on Windows
+[WARN] qakih path=3 Windows accepts both slashes but some APIs only one
+[WARN] qakih path=4 path length limits differ between systems and APIs
 ```
 
-## Tests
+## How it is tested
 
-Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
+Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
 
-## Choices made
+## Principles
 
-Ambiguity is reported, never guessed. Flags only, no config file. Strict by default, with flags to loosen.
+Unclear input is flagged rather than interpreted. Everything is a command-line option. Results on stdout, errors on stderr.
 
-## History
+## Releases
 
-- v0.1.0: initial tagged release.
+- No release yet.
